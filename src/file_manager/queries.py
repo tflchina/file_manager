@@ -13,12 +13,18 @@ def duplicate_groups(connection: sqlite3.Connection) -> list[list[sqlite3.Row]]:
     ).fetchall() for row in hashes]
 
 
-def files(connection: sqlite3.Connection, category: str | None = None) -> list[sqlite3.Row]:
+def files(
+    connection: sqlite3.Connection, category: str | None = None, tag: str | None = None
+) -> list[sqlite3.Row]:
     query = "SELECT roots.path AS root_path, files.* FROM files JOIN roots ON roots.id=files.root_id"
     parameters: tuple[str, ...] = ()
     if category:
         query += " WHERE category=?"
         parameters = (category,)
+    if tag:
+        query += " AND" if parameters else " WHERE"
+        query += " EXISTS (SELECT 1 FROM file_tags JOIN tags ON tags.id=file_tags.tag_id WHERE file_tags.file_id=files.id AND tags.name=?)"
+        parameters += (tag,)
     return connection.execute(query + " ORDER BY root_path, relative_path", parameters).fetchall()
 
 
@@ -27,6 +33,8 @@ def search_files(
     query: str,
     category: str | None = None,
     limit: int = 50,
+    *,
+    tag: str | None = None,
 ) -> list[sqlite3.Row]:
     terms = query.split()
     if not terms:
@@ -45,6 +53,9 @@ def search_files(
     if category:
         sql += " AND files.category=?"
         parameters.append(category)
+    if tag:
+        sql += " AND EXISTS (SELECT 1 FROM file_tags JOIN tags ON tags.id=file_tags.tag_id WHERE file_tags.file_id=files.id AND tags.name=?)"
+        parameters.append(tag)
     sql += " ORDER BY rank, root_path, files.relative_path LIMIT ?"
     parameters.append(limit)
     return connection.execute(sql, parameters).fetchall()

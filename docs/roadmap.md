@@ -66,7 +66,8 @@ it:
 - Provider-neutral item identity and local/mounted-SMB adapter interface (implemented)
 - Persisted, resumable whole-root scan jobs with leases and retry state (implemented)
 - Persisted root exclusion policies for surveillance, backup, cache, and high-churn folders (implemented)
-- Tags, virtual collections, saved searches, and provider-aware “open original” links
+- Manual tags and saved searches as virtual metadata (implemented)
+- Virtual collections and provider-aware “open original” actions
 
 ## Phase 3 — Multi-storage and document extraction
 

@@ -18,6 +18,8 @@ file-manager --database catalog.db search "project notes"
 file-manager --database catalog.db scan /Volumes/QNAP --provider smb --exclude 'Reolink'
 file-manager --database catalog.db jobs enqueue-scan /Volumes/QNAP --provider smb
 file-manager --database catalog.db jobs run --max-jobs 1
+file-manager --database catalog.db tag add ~/Documents/plan.md important
+file-manager --database catalog.db saved-search add priorities important --tag important
 ```
 
 For development:

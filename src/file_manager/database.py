@@ -54,6 +54,27 @@ CREATE INDEX IF NOT EXISTS jobs_claim_idx
     ON jobs(state, available_at, priority DESC, id);
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_active_dedupe_idx
     ON jobs(dedupe_key) WHERE state IN ('queued', 'running');
+CREATE TABLE IF NOT EXISTS tags (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS file_tags (
+    file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY(file_id, tag_id)
+);
+CREATE INDEX IF NOT EXISTS file_tags_tag_idx ON file_tags(tag_id, file_id);
+CREATE TABLE IF NOT EXISTS saved_searches (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    query TEXT NOT NULL,
+    category TEXT,
+    tag TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -88,6 +109,6 @@ def connect(path: Path) -> sqlite3.Connection:
         """CREATE UNIQUE INDEX IF NOT EXISTS jobs_active_dedupe_idx
            ON jobs(dedupe_key) WHERE state IN ('queued', 'running')"""
     )
-    connection.execute("PRAGMA user_version = 4")
+    connection.execute("PRAGMA user_version = 5")
     connection.commit()
     return connection

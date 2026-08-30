@@ -5,6 +5,10 @@ from pathlib import Path
 
 from .database import connect
 from .jobs import enqueue_scan, list_jobs, run_one
+from .metadata import (
+    add_tag, delete_saved_search, list_saved_searches, list_tags, remove_tag,
+    run_saved_search, save_search, tags_for_file,
+)
 from .queries import duplicate_groups, files, search_files
 from .scanner import scan
 
@@ -21,9 +25,11 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("duplicates", help="report exact duplicate files")
     files_parser = commands.add_parser("files", help="list indexed files")
     files_parser.add_argument("--category")
+    files_parser.add_argument("--tag")
     search_parser = commands.add_parser("search", help="search paths and extracted text")
     search_parser.add_argument("query")
     search_parser.add_argument("--category")
+    search_parser.add_argument("--tag")
     search_parser.add_argument("--limit", type=int, default=50)
     jobs_parser = commands.add_parser("jobs", help="manage persisted background jobs")
     job_commands = jobs_parser.add_subparsers(dest="job_command", required=True)
@@ -36,6 +42,27 @@ def _parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--max-jobs", type=int, default=1)
     list_parser = job_commands.add_parser("list", help="list jobs")
     list_parser.add_argument("--state", choices=("queued", "running", "succeeded", "failed"))
+    tag_parser = commands.add_parser("tag", help="manage virtual file tags")
+    tag_commands = tag_parser.add_subparsers(dest="tag_command", required=True)
+    for action in ("add", "remove"):
+        action_parser = tag_commands.add_parser(action)
+        action_parser.add_argument("path", type=Path)
+        action_parser.add_argument("tag")
+    tag_list = tag_commands.add_parser("list")
+    tag_list.add_argument("path", type=Path, nargs="?")
+    saved_parser = commands.add_parser("saved-search", help="manage saved searches")
+    saved_commands = saved_parser.add_subparsers(dest="saved_command", required=True)
+    saved_add = saved_commands.add_parser("add")
+    saved_add.add_argument("name")
+    saved_add.add_argument("query")
+    saved_add.add_argument("--category")
+    saved_add.add_argument("--tag")
+    saved_commands.add_parser("list")
+    saved_run = saved_commands.add_parser("run")
+    saved_run.add_argument("name")
+    saved_run.add_argument("--limit", type=int, default=50)
+    saved_remove = saved_commands.add_parser("remove")
+    saved_remove.add_argument("name")
     return parser
 
 
@@ -43,6 +70,47 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     connection = connect(args.database)
     try:
+        if args.command == "tag":
+            try:
+                if args.tag_command == "add":
+                    changed = add_tag(connection, args.path, args.tag)
+                    payload = {"tag": args.tag.strip(), "added": changed}
+                elif args.tag_command == "remove":
+                    changed = remove_tag(connection, args.path, args.tag)
+                    payload = {"tag": args.tag.strip(), "removed": changed}
+                elif args.path:
+                    payload = {"path": str(args.path), "tags": tags_for_file(connection, args.path)}
+                else:
+                    payload = [{"tag": row["name"], "file_count": row["file_count"]}
+                               for row in list_tags(connection)]
+            except ValueError as error:
+                print(f"error: {error}")
+                return 2
+            print(json.dumps(payload, indent=2) if args.json else payload)
+            return 0
+        if args.command == "saved-search":
+            try:
+                if args.saved_command == "add":
+                    row = save_search(connection, args.name, args.query, args.category, args.tag)
+                    payload = {"name": row["name"], "query": row["query"],
+                               "category": row["category"], "tag": row["tag"]}
+                elif args.saved_command == "list":
+                    payload = [{"name": row["name"], "query": row["query"],
+                                "category": row["category"], "tag": row["tag"]}
+                               for row in list_saved_searches(connection)]
+                elif args.saved_command == "remove":
+                    payload = {"name": args.name,
+                               "removed": delete_saved_search(connection, args.name)}
+                else:
+                    rows = run_saved_search(connection, args.name, args.limit)
+                    payload = [{"path": str(Path(row["root_path"], row["relative_path"])),
+                                "size": row["size"], "category": row["category"],
+                                "snippet": row["snippet"]} for row in rows]
+            except ValueError as error:
+                print(f"error: {error}")
+                return 2
+            print(json.dumps(payload, indent=2) if args.json else payload)
+            return 0
         if args.command == "jobs":
             if args.job_command == "enqueue-scan":
                 try:
@@ -118,7 +186,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "search":
             try:
-                rows = search_files(connection, args.query, args.category, args.limit)
+                rows = search_files(
+                    connection, args.query, args.category, args.limit, tag=args.tag
+                )
             except ValueError as error:
                 print(f"error: {error}")
                 return 2
@@ -131,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
                 for row in payload:
                     print(f"{row['category']:<14} {row['path']}\n  {row['snippet']}")
             return 0
-        rows = files(connection, args.category)
+        rows = files(connection, args.category, args.tag)
         payload = [{"path": str(Path(row["root_path"], row["relative_path"])), "size": row["size"], "category": row["category"], "reason": row["category_reason"]} for row in rows]
         if args.json:
             print(json.dumps(payload, indent=2))
