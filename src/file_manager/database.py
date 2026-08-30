@@ -32,6 +32,28 @@ CREATE TABLE IF NOT EXISTS root_exclusions (
     pattern TEXT NOT NULL, position INTEGER NOT NULL,
     PRIMARY KEY(root_id, pattern)
 );
+CREATE TABLE IF NOT EXISTS jobs (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'succeeded', 'failed')),
+    priority INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    available_at TEXT NOT NULL,
+    lease_owner TEXT,
+    leased_until TEXT,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS jobs_claim_idx
+    ON jobs(state, available_at, priority DESC, id);
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_active_dedupe_idx
+    ON jobs(dedupe_key) WHERE state IN ('queued', 'running');
 """
 
 
@@ -62,6 +84,10 @@ def connect(path: Path) -> sqlite3.Connection:
         """CREATE UNIQUE INDEX IF NOT EXISTS files_provider_item_idx
            ON files(root_id, provider_item_id) WHERE provider_item_id IS NOT NULL"""
     )
-    connection.execute("PRAGMA user_version = 3")
+    connection.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS jobs_active_dedupe_idx
+           ON jobs(dedupe_key) WHERE state IN ('queued', 'running')"""
+    )
+    connection.execute("PRAGMA user_version = 4")
     connection.commit()
     return connection

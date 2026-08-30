@@ -64,7 +64,7 @@ it:
 - Incremental hashing and safe reconciliation (implemented)
 - SQLite FTS5 and bounded plain-text extraction (implemented)
 - Provider-neutral item identity and local/mounted-SMB adapter interface (implemented)
-- Persisted, resumable jobs with retry state and bounded concurrency
+- Persisted, resumable whole-root scan jobs with leases and retry state (implemented)
 - Persisted root exclusion policies for surveillance, backup, cache, and high-churn folders (implemented)
 - Tags, virtual collections, saved searches, and provider-aware “open original” links
 

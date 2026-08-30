@@ -16,6 +16,8 @@ file-manager --database catalog.db duplicates
 file-manager --database catalog.db files --category documents
 file-manager --database catalog.db search "project notes"
 file-manager --database catalog.db scan /Volumes/QNAP --provider smb --exclude 'Reolink'
+file-manager --database catalog.db jobs enqueue-scan /Volumes/QNAP --provider smb
+file-manager --database catalog.db jobs run --max-jobs 1
 ```
 
 For development:

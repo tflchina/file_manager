@@ -165,7 +165,7 @@ class MigrationTests(unittest.TestCase):
             try:
                 columns = {row["name"] for row in migrated.execute("PRAGMA table_info(files)")}
                 self.assertIn("ctime_ns", columns)
-                self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 3)
+                self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 4)
                 self.assertIsNotNone(migrated.execute(
                     "SELECT name FROM sqlite_master WHERE name='file_fts'"
                 ).fetchone())
