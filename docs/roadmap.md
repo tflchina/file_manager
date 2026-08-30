@@ -1,41 +1,107 @@
 # Product roadmap
 
-This is a local-first intelligence layer over user-approved folders. File
-content stays local. Classification is separate from physical layout, and
-probabilistic suggestions never trigger automatic mutations.
+The product is a local-first metadata and search layer over existing storage,
+not a repository that imports or rearranges every source file. Users approve
+storage roots and connections; originals remain on QNAP/Synology SMB shares,
+local disks, or cloud providers such as Google Drive.
 
-## Phase 1 — Read-only catalog (implemented)
+Classification is virtual metadata. Suggested tags and categories remain
+separate from user-confirmed metadata, and probabilistic output never triggers
+automatic file mutations.
 
-- Repeatable folder scan with SQLite persistence
-- MIME, extension, size, timestamp, filesystem identity, and SHA-256 metadata
+## Target architecture
+
+```text
+Storage adapters
+├── Local filesystem and mounted SMB shares
+└── Google Drive API
+        ↓
+Discovery and incremental reconciliation
+        ↓
+Persisted background jobs
+├── Metadata and thumbnails
+├── Staged content hashing
+├── Text and document extraction
+├── OCR
+└── AI classification suggestions
+        ↓
+Unified catalog and search API
+        ↓
+Web or desktop interface
+```
+
+Every indexed item has a provider type, provider-scoped stable ID when one is
+available, current path/name, source timestamps, MIME type, extraction state,
+and optional content fingerprints. Paths are locations, not permanent identity.
+Provider adapters own discovery, change tokens, original-file links, and access
+semantics; downstream indexing operates on a common item model.
+
+## Technology evolution
+
+The single-user MVP remains Python 3.11+ and SQLite/FTS5 with no required
+services. Introduce infrastructure only when the corresponding capability needs
+it:
+
+- FastAPI when a web/desktop client needs a stable service boundary.
+- A persisted in-process job table before adopting Redis and Celery/Dramatiq.
+- PostgreSQL when multi-user access, remote deployment, or workload concurrency
+  exceeds SQLite's operating model.
+- `pgvector` only after semantic-search value is demonstrated; OpenSearch only
+  after PostgreSQL/FTS search scale is insufficient.
+- Isolated local extractors first; Tika, OCR, and local-model services remain
+  optional deployment profiles rather than baseline dependencies.
+
+## Phase 1 — Read-only local catalog (implemented)
+
+- Repeatable local/mounted-folder scan with SQLite persistence
+- MIME, extension, size, timestamps, filesystem identity, and SHA-256 metadata
 - Deterministic, explainable categories
 - Exact duplicate reporting excluding hard-linked paths
 - Symlinks skipped and changed-during-hash files rejected
 
-## Phase 2 — Search and richer metadata
+## Phase 2 — Incremental search foundation (in progress)
 
-- Incremental hashing, reconciliation, and file watching
-- SQLite FTS5 and sandboxed/time-limited text and image extractors
-- Tags, virtual collections, and saved searches
+- Incremental hashing and safe reconciliation (implemented)
+- SQLite FTS5 and bounded plain-text extraction (implemented)
+- Provider-neutral item identity and storage-adapter interface
+- Persisted, resumable jobs with retry state and bounded concurrency
+- Root exclusion policies for surveillance, backup, cache, and high-churn folders
+- Tags, virtual collections, saved searches, and provider-aware “open original” links
 
-## Phase 3 — Safe duplicate review
+## Phase 3 — Multi-storage and document extraction
 
-- Staged size/partial/full hashing and byte verification
-- Keeper suggestions with explicit review
-- App-managed quarantine, immutable operation journal, and restore
+- Local filesystem adapter reused for read-only SMB mounts
+- Google Drive adapter using persistent file IDs and change tokens
+- PDF and Office text extraction in time- and resource-limited workers
+- Image dimensions, EXIF, and locally stored thumbnails
+- OCR for scanned PDFs/images as an optional worker
+- Reconciliation, offline-source, permission, and partial-failure tests
 
-## Phase 4 — Safe organization
+## Phase 4 — Scalable duplicate review
 
-- Rules produce a previewable plan with conflict reporting
-- Apply only after identity/hash preconditions are revalidated
+- Background staged hashing: size, partial fingerprint, then full cryptographic hash
+- Hash prioritization so initial NAS discovery does not block browsing/search
+- Byte verification and deterministic keeper suggestions with explicit review
+- Cross-provider duplicate groups without assuming every provider is writable
+- App-managed quarantine, immutable operation journal, and restore for writable sources
+
+## Phase 5 — API, UI, and safe organization
+
+- FastAPI service boundary over provider, catalog, search, and job modules
+- React/Next.js web UI or a thin desktop shell using the same API
+- Rules produce previewable plans with conflict reporting
+- Apply only on explicitly writable sources after identity/hash preconditions are revalidated
 - Same-volume atomic moves, per-item audit log, crash recovery, and undo
 
-## Phase 5 — Desktop and intelligence
+## Phase 6 — Optional intelligence
 
-- Tauri/React UI over the proven core command boundary
-- Optional local OCR, embeddings, semantic search, and model suggestions
-- Plugin protocol and optional encrypted metadata sync
+- AI suggestions stored separately with category, tags, entities, confidence,
+  explanation, model/version, and review state
+- Optional local OCR/model runtime such as Tesseract/PaddleOCR and Ollama
+- Natural-language and semantic search after evaluation against real collections
+- Similar-document detection, filename/folder recommendations, and plugin protocol
 
-Near-duplicate detection, cloud mutation, unattended model-driven moves,
-cross-volume organization, and permanent deletion remain out of scope until the
-operation safety model has adversarial test coverage.
+Near-duplicate mutation, unattended model-driven moves, cross-volume organization,
+cloud write operations, and permanent deletion remain out of scope until the
+operation safety model has adversarial test coverage. Back up the catalog because
+it contains user classifications even though source files remain recoverable.

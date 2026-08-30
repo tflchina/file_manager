@@ -2,10 +2,11 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from file_manager.categories import categorize
-from file_manager.database import SCHEMA
-from file_manager.queries import duplicate_groups
+from file_manager.database import SCHEMA, connect
+from file_manager.queries import duplicate_groups, search_files
 from file_manager.scanner import scan
 
 
@@ -29,7 +30,10 @@ class CoreTests(unittest.TestCase):
         file = self.root / "hello.txt"
         file.write_text("hello")
         self.assertEqual(scan(self.db, self.root).indexed, 1)
-        self.assertEqual(scan(self.db, self.root).indexed, 1)
+        with patch("file_manager.scanner._hash_stable_file") as hasher:
+            result = scan(self.db, self.root)
+        hasher.assert_not_called()
+        self.assertEqual(result.unchanged, 1)
         self.assertEqual(self.db.execute("SELECT count(*) FROM files").fetchone()[0], 1)
         file.unlink()
         scan(self.db, self.root)
@@ -54,6 +58,79 @@ class CoreTests(unittest.TestCase):
         result = scan(self.db, self.root)
         self.assertEqual(result.indexed, 1)
         self.assertEqual(result.skipped, 1)
+
+    def test_search_tracks_add_edit_and_delete(self) -> None:
+        file = self.root / "meeting.md"
+        file.write_text("Project lighthouse planning")
+        scan(self.db, self.root)
+        self.assertEqual(len(search_files(self.db, "lighthouse")), 1)
+        self.assertEqual(len(search_files(self.db, "meeting")), 1)  # path search
+
+        file.write_text("Project harbor planning")
+        scan(self.db, self.root)
+        self.assertEqual(search_files(self.db, "lighthouse"), [])
+        self.assertEqual(len(search_files(self.db, "harbor")), 1)
+
+        file.unlink()
+        scan(self.db, self.root)
+        self.assertEqual(search_files(self.db, "harbor"), [])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM file_fts").fetchone()[0], 0)
+
+    def test_transient_hash_error_retains_last_good_record(self) -> None:
+        file = self.root / "notes.txt"
+        file.write_text("durable knowledge")
+        scan(self.db, self.root)
+        file.write_text("changed knowledge")
+        with patch("file_manager.scanner._hash_stable_file", side_effect=OSError("busy")):
+            result = scan(self.db, self.root)
+        self.assertEqual(len(result.errors), 1)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM files").fetchone()[0], 1)
+        self.assertEqual(len(search_files(self.db, "durable")), 1)
+
+    def test_binary_text_is_not_content_indexed_but_path_is_searchable(self) -> None:
+        (self.root / "binary-notes.txt").write_bytes(b"secret\x00bytes")
+        scan(self.db, self.root)
+        self.assertEqual(search_files(self.db, "secret"), [])
+        self.assertEqual(len(search_files(self.db, "binary")), 1)
+
+    def test_search_validates_query_and_limit(self) -> None:
+        with self.assertRaises(ValueError):
+            search_files(self.db, "   ")
+        with self.assertRaises(ValueError):
+            search_files(self.db, "term", limit=0)
+
+
+class MigrationTests(unittest.TestCase):
+    def test_phase_one_catalog_is_migrated(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = Path(directory, "catalog.db")
+            legacy = sqlite3.connect(database_path)
+            legacy.executescript("""
+                CREATE TABLE roots (
+                    id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, scanned_at TEXT NOT NULL
+                );
+                CREATE TABLE files (
+                    id INTEGER PRIMARY KEY,
+                    root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+                    relative_path TEXT NOT NULL, size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL,
+                    device INTEGER NOT NULL, inode INTEGER NOT NULL, extension TEXT NOT NULL,
+                    mime_type TEXT, category TEXT NOT NULL, category_reason TEXT NOT NULL,
+                    sha256 TEXT NOT NULL, scanned_at TEXT NOT NULL,
+                    UNIQUE(root_id, relative_path)
+                );
+            """)
+            legacy.close()
+
+            migrated = connect(database_path)
+            try:
+                columns = {row["name"] for row in migrated.execute("PRAGMA table_info(files)")}
+                self.assertIn("ctime_ns", columns)
+                self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 2)
+                self.assertIsNotNone(migrated.execute(
+                    "SELECT name FROM sqlite_master WHERE name='file_fts'"
+                ).fetchone())
+            finally:
+                migrated.close()
 
 
 if __name__ == "__main__":

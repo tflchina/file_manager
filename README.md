@@ -14,6 +14,7 @@ Requires Python 3.11 or newer.
 file-manager --database catalog.db scan ~/Documents
 file-manager --database catalog.db duplicates
 file-manager --database catalog.db files --category documents
+file-manager --database catalog.db search "project notes"
 ```
 
 For development:

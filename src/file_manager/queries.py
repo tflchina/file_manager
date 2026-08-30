@@ -20,3 +20,31 @@ def files(connection: sqlite3.Connection, category: str | None = None) -> list[s
         query += " WHERE category=?"
         parameters = (category,)
     return connection.execute(query + " ORDER BY root_path, relative_path", parameters).fetchall()
+
+
+def search_files(
+    connection: sqlite3.Connection,
+    query: str,
+    category: str | None = None,
+    limit: int = 50,
+) -> list[sqlite3.Row]:
+    terms = query.split()
+    if not terms:
+        raise ValueError("search query cannot be empty")
+    if not 1 <= limit <= 500:
+        raise ValueError("search limit must be between 1 and 500")
+    match_query = " AND ".join(f'"{term.replace(chr(34), chr(34) * 2)}"' for term in terms)
+    sql = """SELECT roots.path AS root_path, files.relative_path, files.size,
+                    files.category,
+                    snippet(file_fts, 2, '[', ']', '…', 12) AS snippet,
+                    bm25(file_fts) AS rank
+             FROM file_fts JOIN files ON files.id=file_fts.file_id
+             JOIN roots ON roots.id=files.root_id
+             WHERE file_fts MATCH ?"""
+    parameters: list[object] = [match_query]
+    if category:
+        sql += " AND files.category=?"
+        parameters.append(category)
+    sql += " ORDER BY rank, root_path, files.relative_path LIMIT ?"
+    parameters.append(limit)
+    return connection.execute(sql, parameters).fetchall()
