@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .categories import categorize
-from .extractors import TextExtraction, extract_text
+from .extractors import TextExtraction, extract_image_info, extract_text
 from .providers import FileSystemProvider
 
 
@@ -48,6 +48,16 @@ def _sync_text_index(
         "INSERT INTO file_fts(file_id, relative_path, content) VALUES(?, ?, ?)",
         (file_id, relative, extraction.content),
     )
+
+
+def _sync_image_metadata(connection: sqlite3.Connection, file_id: int, path: Path) -> None:
+    info = extract_image_info(path)
+    connection.execute("DELETE FROM image_metadata WHERE file_id=?", (file_id,))
+    if info:
+        connection.execute(
+            "INSERT INTO image_metadata(file_id, format, width, height) VALUES(?, ?, ?, ?)",
+            (file_id, info.format, info.width, info.height),
+        )
 
 
 def scan(
@@ -174,6 +184,7 @@ def scan(
                         "SELECT id FROM files WHERE root_id=? AND relative_path=?", (root_id, relative)
                     ).fetchone()[0]
                     _sync_text_index(connection, file_id, relative, extraction)
+                    _sync_image_metadata(connection, file_id, path)
                 indexed += 1
             except (OSError, RuntimeError) as error:
                 errors.append(f"{relative}: {error}")

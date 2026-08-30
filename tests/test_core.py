@@ -119,6 +119,16 @@ class CoreTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(status, "invalid_document")
 
+    def test_png_dimensions_are_cataloged(self) -> None:
+        png = self.root / "image.png"
+        png.write_bytes(
+            b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" +
+            (640).to_bytes(4, "big") + (480).to_bytes(4, "big")
+        )
+        scan(self.db, self.root)
+        image = self.db.execute("SELECT format, width, height FROM image_metadata").fetchone()
+        self.assertEqual(tuple(image), ("png", 640, 480))
+
     def test_exclusions_are_persisted_and_remove_previously_indexed_files(self) -> None:
         (self.root / "keep.txt").write_text("keep")
         private = self.root / "private"
@@ -185,7 +195,7 @@ class MigrationTests(unittest.TestCase):
             try:
                 columns = {row["name"] for row in migrated.execute("PRAGMA table_info(files)")}
                 self.assertIn("ctime_ns", columns)
-                self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 5)
+                self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 6)
                 self.assertIsNotNone(migrated.execute(
                     "SELECT name FROM sqlite_master WHERE name='file_fts'"
                 ).fetchone())

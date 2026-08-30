@@ -75,6 +75,13 @@ CREATE TABLE IF NOT EXISTS saved_searches (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS image_metadata (
+    file_id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+    format TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    error TEXT
+);
 """
 
 
@@ -109,6 +116,6 @@ def connect(path: Path) -> sqlite3.Connection:
         """CREATE UNIQUE INDEX IF NOT EXISTS jobs_active_dedupe_idx
            ON jobs(dedupe_key) WHERE state IN ('queued', 'running')"""
     )
-    connection.execute("PRAGMA user_version = 5")
+    connection.execute("PRAGMA user_version = 6")
     connection.commit()
     return connection

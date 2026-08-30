@@ -84,6 +84,9 @@ def file_details(connection: sqlite3.Connection, path: Path) -> dict[str, object
     extraction = connection.execute(
         "SELECT status, error FROM text_content WHERE file_id=?", (file["id"],)
     ).fetchone()
+    image = connection.execute(
+        "SELECT format, width, height FROM image_metadata WHERE file_id=?", (file["id"],)
+    ).fetchone()
     return {
         "id": file["id"],
         "path": str(Path(file["root_path"], file["relative_path"])),
@@ -99,6 +102,7 @@ def file_details(connection: sqlite3.Connection, path: Path) -> dict[str, object
         "sha256": file["sha256"],
         "text_status": extraction["status"] if extraction else None,
         "text_error": extraction["error"] if extraction else None,
+        "image": dict(image) if image else None,
         "tags": tags_for_file(connection, path),
     }
 
