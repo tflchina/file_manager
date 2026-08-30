@@ -73,7 +73,8 @@ it:
 
 - Local filesystem adapter reused for read-only SMB mounts
 - Google Drive adapter using persistent file IDs and change tokens
-- PDF and Office text extraction in time- and resource-limited workers
+- Bounded DOCX text extraction (implemented)
+- PDF and remaining Office extraction in time- and resource-limited workers
 - Image dimensions, EXIF, and locally stored thumbnails
 - OCR for scanned PDFs/images as an optional worker
 - Reconciliation, offline-source, permission, and partial-failure tests

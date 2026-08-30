@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -98,6 +99,25 @@ class CoreTests(unittest.TestCase):
             search_files(self.db, "   ")
         with self.assertRaises(ValueError):
             search_files(self.db, "term", limit=0)
+
+    def test_docx_text_is_extracted_and_invalid_documents_are_safe(self) -> None:
+        document = self.root / "report.docx"
+        xml = b'''<?xml version="1.0" encoding="UTF-8"?>
+        <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:body><w:p><w:r><w:t>Quarterly lighthouse report</w:t></w:r></w:p></w:body>
+        </w:document>'''
+        with zipfile.ZipFile(document, "w") as archive:
+            archive.writestr("word/document.xml", xml)
+        invalid = self.root / "broken.docx"
+        invalid.write_text("not a zip file")
+        result = scan(self.db, self.root)
+        self.assertEqual(result.errors, ())
+        self.assertEqual(len(search_files(self.db, "quarterly")), 1)
+        status = self.db.execute(
+            """SELECT status FROM text_content JOIN files ON files.id=text_content.file_id
+               WHERE files.relative_path='broken.docx'"""
+        ).fetchone()[0]
+        self.assertEqual(status, "invalid_document")
 
     def test_exclusions_are_persisted_and_remove_previously_indexed_files(self) -> None:
         (self.root / "keep.txt").write_text("keep")

@@ -6,6 +6,8 @@ The current milestone is a safe, read-only CLI that catalogs a folder, extracts
 filesystem metadata, assigns explainable categories, and reports exact duplicate
 files. It never moves, overwrites, uploads, or deletes user files.
 
+Searchable content currently includes bounded UTF-8 text formats and DOCX files.
+
 ## Quick start
 
 Requires Python 3.11 or newer.
