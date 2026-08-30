@@ -59,15 +59,15 @@ it:
 - Exact duplicate reporting excluding hard-linked paths
 - Symlinks skipped and changed-during-hash files rejected
 
-## Phase 2 — Incremental search foundation (in progress)
+## Phase 2 — Incremental search foundation (implemented)
 
 - Incremental hashing and safe reconciliation (implemented)
 - SQLite FTS5 and bounded plain-text extraction (implemented)
 - Provider-neutral item identity and local/mounted-SMB adapter interface (implemented)
 - Persisted, resumable whole-root scan jobs with leases and retry state (implemented)
 - Persisted root exclusion policies for surveillance, backup, cache, and high-churn folders (implemented)
-- Manual tags and saved searches as virtual metadata (implemented)
-- Virtual collections and provider-aware “open original” actions
+- Manual tags and saved searches as virtual collections (implemented)
+- Provider-aware file details and “open original” URIs (implemented)
 
 ## Phase 3 — Multi-storage and document extraction
 

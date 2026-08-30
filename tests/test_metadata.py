@@ -5,7 +5,7 @@ from pathlib import Path
 
 from file_manager.database import SCHEMA
 from file_manager.metadata import (
-    add_tag, delete_saved_search, list_tags, remove_tag, run_saved_search,
+    add_tag, delete_saved_search, file_details, list_tags, remove_tag, run_saved_search,
     save_search, tags_for_file,
 )
 from file_manager.queries import files, search_files
@@ -64,6 +64,14 @@ class MetadataTests(unittest.TestCase):
         save_search(self.db, "unique", "project")
         with self.assertRaises(ValueError):
             save_search(self.db, "UNIQUE", "project")
+
+    def test_file_details_include_provider_uri_extraction_and_tags(self) -> None:
+        add_tag(self.db, self.path, "work")
+        details = file_details(self.db, self.path)
+        self.assertEqual(details["provider"], "filesystem")
+        self.assertEqual(details["text_status"], "extracted")
+        self.assertEqual(details["tags"], ["work"])
+        self.assertTrue(str(details["open_uri"]).startswith("file://"))
 
 
 if __name__ == "__main__":

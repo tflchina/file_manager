@@ -6,7 +6,7 @@ from pathlib import Path
 from .database import connect
 from .jobs import enqueue_scan, list_jobs, run_one
 from .metadata import (
-    add_tag, delete_saved_search, list_saved_searches, list_tags, remove_tag,
+    add_tag, delete_saved_search, file_details, list_saved_searches, list_tags, remove_tag,
     run_saved_search, save_search, tags_for_file,
 )
 from .queries import duplicate_groups, files, search_files
@@ -63,6 +63,8 @@ def _parser() -> argparse.ArgumentParser:
     saved_run.add_argument("--limit", type=int, default=50)
     saved_remove = saved_commands.add_parser("remove")
     saved_remove.add_argument("name")
+    info_parser = commands.add_parser("info", help="show provider-aware file details")
+    info_parser.add_argument("path", type=Path)
     return parser
 
 
@@ -70,6 +72,18 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     connection = connect(args.database)
     try:
+        if args.command == "info":
+            try:
+                payload = file_details(connection, args.path)
+            except ValueError as error:
+                print(f"error: {error}")
+                return 2
+            if args.json:
+                print(json.dumps(payload, indent=2))
+            else:
+                for key, value in payload.items():
+                    print(f"{key}: {value}")
+            return 0
         if args.command == "tag":
             try:
                 if args.tag_command == "add":

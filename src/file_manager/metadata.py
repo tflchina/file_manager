@@ -79,6 +79,30 @@ def list_tags(connection: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def file_details(connection: sqlite3.Connection, path: Path) -> dict[str, object]:
+    file = resolve_file(connection, path)
+    extraction = connection.execute(
+        "SELECT status, error FROM text_content WHERE file_id=?", (file["id"],)
+    ).fetchone()
+    return {
+        "id": file["id"],
+        "path": str(Path(file["root_path"], file["relative_path"])),
+        "provider": connection.execute(
+            "SELECT provider_type FROM roots WHERE id=?", (file["root_id"],)
+        ).fetchone()[0],
+        "provider_item_id": file["provider_item_id"],
+        "open_uri": file["open_uri"],
+        "size": file["size"],
+        "mime_type": file["mime_type"],
+        "category": file["category"],
+        "category_reason": file["category_reason"],
+        "sha256": file["sha256"],
+        "text_status": extraction["status"] if extraction else None,
+        "text_error": extraction["error"] if extraction else None,
+        "tags": tags_for_file(connection, path),
+    }
+
+
 def save_search(
     connection: sqlite3.Connection, name: str, query: str,
     category: str | None = None, tag: str | None = None,
