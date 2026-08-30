@@ -4,7 +4,8 @@ from pathlib import Path
 SCHEMA = """
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS roots (
-    id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, scanned_at TEXT NOT NULL
+    id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, scanned_at TEXT NOT NULL,
+    provider_type TEXT NOT NULL DEFAULT 'filesystem', provider_key TEXT
 );
 CREATE TABLE IF NOT EXISTS files (
     id INTEGER PRIMARY KEY,
@@ -14,6 +15,7 @@ CREATE TABLE IF NOT EXISTS files (
     device INTEGER NOT NULL, inode INTEGER NOT NULL, extension TEXT NOT NULL,
     mime_type TEXT, category TEXT NOT NULL, category_reason TEXT NOT NULL,
     sha256 TEXT NOT NULL, scanned_at TEXT NOT NULL,
+    provider_item_id TEXT, open_uri TEXT,
     UNIQUE(root_id, relative_path)
 );
 CREATE INDEX IF NOT EXISTS files_hash_idx ON files(sha256, size);
@@ -24,6 +26,11 @@ CREATE TABLE IF NOT EXISTS text_content (
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS file_fts USING fts5(
     file_id UNINDEXED, relative_path, content, tokenize='unicode61'
+);
+CREATE TABLE IF NOT EXISTS root_exclusions (
+    root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+    pattern TEXT NOT NULL, position INTEGER NOT NULL,
+    PRIMARY KEY(root_id, pattern)
 );
 """
 
@@ -37,6 +44,24 @@ def connect(path: Path) -> sqlite3.Connection:
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(files)")}
     if "ctime_ns" not in columns:
         connection.execute("ALTER TABLE files ADD COLUMN ctime_ns INTEGER NOT NULL DEFAULT 0")
-    connection.execute("PRAGMA user_version = 2")
+    root_columns = {row["name"] for row in connection.execute("PRAGMA table_info(roots)")}
+    if "provider_type" not in root_columns:
+        connection.execute("ALTER TABLE roots ADD COLUMN provider_type TEXT NOT NULL DEFAULT 'filesystem'")
+    if "provider_key" not in root_columns:
+        connection.execute("ALTER TABLE roots ADD COLUMN provider_key TEXT")
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(files)")}
+    if "provider_item_id" not in columns:
+        connection.execute("ALTER TABLE files ADD COLUMN provider_item_id TEXT")
+    if "open_uri" not in columns:
+        connection.execute("ALTER TABLE files ADD COLUMN open_uri TEXT")
+    connection.execute("UPDATE roots SET provider_key=path WHERE provider_key IS NULL")
+    connection.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS roots_provider_idx ON roots(provider_type, provider_key)"
+    )
+    connection.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS files_provider_item_idx
+           ON files(root_id, provider_item_id) WHERE provider_item_id IS NOT NULL"""
+    )
+    connection.execute("PRAGMA user_version = 3")
     connection.commit()
     return connection

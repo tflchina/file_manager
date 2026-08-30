@@ -63,9 +63,9 @@ it:
 
 - Incremental hashing and safe reconciliation (implemented)
 - SQLite FTS5 and bounded plain-text extraction (implemented)
-- Provider-neutral item identity and storage-adapter interface
+- Provider-neutral item identity and local/mounted-SMB adapter interface (implemented)
 - Persisted, resumable jobs with retry state and bounded concurrency
-- Root exclusion policies for surveillance, backup, cache, and high-churn folders
+- Persisted root exclusion policies for surveillance, backup, cache, and high-churn folders (implemented)
 - Tags, virtual collections, saved searches, and provider-aware “open original” links
 
 ## Phase 3 — Multi-storage and document extraction

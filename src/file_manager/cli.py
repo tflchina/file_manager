@@ -14,6 +14,8 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     scan_parser = commands.add_parser("scan", help="index a folder without changing it")
     scan_parser.add_argument("path", type=Path)
+    scan_parser.add_argument("--provider", choices=("filesystem", "smb"), default="filesystem")
+    scan_parser.add_argument("--exclude", action="append", default=None, metavar="GLOB")
     commands.add_parser("duplicates", help="report exact duplicate files")
     files_parser = commands.add_parser("files", help="list indexed files")
     files_parser.add_argument("--category")
@@ -29,7 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     connection = connect(args.database)
     try:
         if args.command == "scan":
-            result = scan(connection, args.path)
+            result = scan(
+                connection, args.path, provider_type=args.provider,
+                exclusions=tuple(args.exclude) if args.exclude is not None else None,
+            )
             payload = {"indexed": result.indexed, "unchanged": result.unchanged,
                        "skipped": result.skipped, "errors": list(result.errors)}
             print(json.dumps(payload) if args.json else

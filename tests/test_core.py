@@ -99,6 +99,46 @@ class CoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             search_files(self.db, "term", limit=0)
 
+    def test_exclusions_are_persisted_and_remove_previously_indexed_files(self) -> None:
+        (self.root / "keep.txt").write_text("keep")
+        private = self.root / "private"
+        private.mkdir()
+        (private / "secret.txt").write_text("secret")
+        scan(self.db, self.root)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM files").fetchone()[0], 2)
+
+        scan(self.db, self.root, exclusions=("private",))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM files").fetchone()[0], 1)
+        scan(self.db, self.root)  # omitted policy reuses the persisted exclusion
+        self.assertEqual(self.db.execute("SELECT count(*) FROM files").fetchone()[0], 1)
+        self.assertEqual(
+            self.db.execute("SELECT pattern FROM root_exclusions").fetchone()[0], "private"
+        )
+
+    def test_provider_identity_preserves_row_across_rename(self) -> None:
+        original = self.root / "old-name.txt"
+        original.write_text("rename-safe metadata")
+        scan(self.db, self.root, provider_type="smb")
+        before = self.db.execute(
+            "SELECT id, provider_item_id FROM files"
+        ).fetchone()
+
+        renamed = original.with_name("new-name.txt")
+        original.rename(renamed)
+        result = scan(self.db, self.root, provider_type="smb")
+        after = self.db.execute(
+            "SELECT id, provider_item_id, relative_path, open_uri FROM files"
+        ).fetchone()
+        self.assertEqual(result.indexed, 1)
+        self.assertEqual((after["id"], after["provider_item_id"]),
+                         (before["id"], before["provider_item_id"]))
+        self.assertEqual(after["relative_path"], "new-name.txt")
+        self.assertTrue(after["open_uri"].endswith("new-name.txt"))
+        self.assertEqual(len(search_files(self.db, "new")), 1)
+        root = self.db.execute("SELECT provider_type, provider_key FROM roots").fetchone()
+        self.assertEqual(root["provider_type"], "smb")
+        self.assertEqual(root["provider_key"], str(self.root.resolve()))
+
 
 class MigrationTests(unittest.TestCase):
     def test_phase_one_catalog_is_migrated(self) -> None:
@@ -125,10 +165,15 @@ class MigrationTests(unittest.TestCase):
             try:
                 columns = {row["name"] for row in migrated.execute("PRAGMA table_info(files)")}
                 self.assertIn("ctime_ns", columns)
-                self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 2)
+                self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 3)
                 self.assertIsNotNone(migrated.execute(
                     "SELECT name FROM sqlite_master WHERE name='file_fts'"
                 ).fetchone())
+                root_columns = {
+                    row["name"] for row in migrated.execute("PRAGMA table_info(roots)")
+                }
+                self.assertIn("provider_type", root_columns)
+                self.assertIn("provider_key", root_columns)
             finally:
                 migrated.close()
 
